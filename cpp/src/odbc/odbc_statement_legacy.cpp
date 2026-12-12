@@ -601,8 +601,11 @@ SQLRETURN OdbcStatementLegacy::poll_check(SQLRETURN ret,
   if (ret == SQL_STILL_EXECUTING) {
     while (true) {
       if (direct) {
-        ret = _odbcApi->SQLExecDirect(
-            statement.get_handle(), reinterpret_cast<SQLWCHAR*>(query->data()), SQL_NTS);
+        // the same text and length as the first call: the copy in query has no terminating
+        // NUL, so SQL_NTS here made the driver read past its end
+        ret = _odbcApi->SQLExecDirect(statement.get_handle(),
+                                      reinterpret_cast<SQLWCHAR*>(query->data()),
+                                      static_cast<SQLINTEGER>(query->size()));
       } else {
         ret = _odbcApi->SQLExecute(statement.get_handle());
       }
