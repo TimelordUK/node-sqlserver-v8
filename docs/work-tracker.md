@@ -70,7 +70,10 @@ took too long, but it holds reasonable ideas. Start again rather than repair, in
    First tests: #534 (assert the recorded `SQLBindParameter` type and size), then the fix
    with #530, then #543 (a cancel lost just before `SQLExecDirect` starts).
 
-The `diagnostics_tests` target (Logger plus `mock_odbc_api.h`) is the shape to start from.
+The old suite is gone (it had not built since the N-API port); `test/cpp` now holds only the
+#446 diagnostics tests and the gmock `MockOdbcApi`, built as one `cpp_tests` executable by
+`npm run test:cpp`. The removed files are in git history before #544 if an idea is worth
+recovering (`datum_storage_test.cpp` and `time_util_tests.cpp` had the most).
 
 ### Prepared statement re-execute growth - unresolved
 Re-executing one prepared statement reads 18-75 B per execute from run to run, with or
