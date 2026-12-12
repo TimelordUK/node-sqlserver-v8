@@ -7,10 +7,6 @@
 #include <utils/Logger.h>
 
 namespace mssql {
-std::shared_ptr<IOdbcStatementHandle> OdbcStatementHandleFactory::createStatement() {
-  return std::make_shared<OdbcStatementHandleImpl>();
-}
-
 std::shared_ptr<IOdbcStatement> OdbcStatementFactory::MakeStatement(
     std::shared_ptr<IOdbcConnectionHandle> connectionHandle,
     std::shared_ptr<IOdbcApi> odbcApi,

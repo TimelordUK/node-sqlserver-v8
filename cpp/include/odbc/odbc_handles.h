@@ -38,11 +38,13 @@ class IOdbcConnectionHandle : public IOdbcHandle {};
 class IOdbcStatementHandle : public IOdbcHandle {};
 class IOdbcDescriptorHandle : public IOdbcHandle {};
 
-// Concrete implementation of ODBC handles
+// Concrete implementation of ODBC handles. Allocated and freed through the IOdbcApi it is
+// given, so a fake driver hands out (and sees the release of) every handle.
 template <SQLSMALLINT HandleType, typename InterfaceType>
 class OdbcHandleImpl : public InterfaceType {
  public:
-  OdbcHandleImpl() : handle_(SQL_NULL_HANDLE) {}
+  explicit OdbcHandleImpl(shared_ptr<IOdbcApi> odbcApi)
+      : handle_(SQL_NULL_HANDLE), odbcApi_(std::move(odbcApi)) {}
 
   ~OdbcHandleImpl() override {
     free();
@@ -51,13 +53,13 @@ class OdbcHandleImpl : public InterfaceType {
   // Make sure the parameter name here exactly matches the interface
   bool alloc(SQLHANDLE parent = SQL_NULL_HANDLE) override {
     free();
-    SQLRETURN ret = SQLAllocHandle(HandleType, parent, &handle_);
+    SQLRETURN ret = odbcApi_->SQLAllocHandle(HandleType, parent, &handle_);
     return SQL_SUCCEEDED(ret);
   }
 
   void free() override {
     if (handle_ != SQL_NULL_HANDLE) {
-      SQLFreeHandle(HandleType, handle_);
+      odbcApi_->SQLFreeHandle(HandleType, handle_);
       handle_ = SQL_NULL_HANDLE;
     }
   }
@@ -197,6 +199,7 @@ class OdbcHandleImpl : public InterfaceType {
 
  protected:
   SQLHANDLE handle_;
+  shared_ptr<IOdbcApi> odbcApi_;
 
  private:
   // Prevent copying
@@ -210,11 +213,16 @@ using OdbcConnectionHandleImpl = OdbcHandleImpl<SQL_HANDLE_DBC, IOdbcConnectionH
 using OdbcStatementHandleImpl = OdbcHandleImpl<SQL_HANDLE_STMT, IOdbcStatementHandle>;
 using OdbcDescriptorHandleImpl = OdbcHandleImpl<SQL_HANDLE_DESC, IOdbcDescriptorHandle>;
 
-// Define factory function types using std::function
-using EnvironmentHandleFactory = std::function<shared_ptr<IOdbcEnvironmentHandle>()>;
-using ConnectionHandleFactory = std::function<shared_ptr<IOdbcConnectionHandle>()>;
-using StatementHandleFactory = std::function<shared_ptr<IOdbcStatementHandle>()>;
-using DescriptorHandleFactory = std::function<shared_ptr<IOdbcDescriptorHandle>()>;
+// Define factory function types using std::function; each is given the api the handle
+// will be allocated and freed through
+using EnvironmentHandleFactory =
+    std::function<shared_ptr<IOdbcEnvironmentHandle>(shared_ptr<IOdbcApi>)>;
+using ConnectionHandleFactory =
+    std::function<shared_ptr<IOdbcConnectionHandle>(shared_ptr<IOdbcApi>)>;
+using StatementHandleFactory =
+    std::function<shared_ptr<IOdbcStatementHandle>(shared_ptr<IOdbcApi>)>;
+using DescriptorHandleFactory =
+    std::function<shared_ptr<IOdbcDescriptorHandle>(shared_ptr<IOdbcApi>)>;
 
 // Declare factory functions as extern variables
 extern EnvironmentHandleFactory create_environment_handle;

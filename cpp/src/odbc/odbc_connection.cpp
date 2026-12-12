@@ -28,7 +28,7 @@ OdbcConnection::OdbcConnection(std::shared_ptr<IOdbcEnvironment> environment,
                                std::shared_ptr<IOdbcApi> odbcApi,
                                int connectionId)
     : connectionState(ConnectionState::ConnectionClosed),
-      _odbcApi(odbcApi ? odbcApi : std::make_shared<RealOdbcApi>()),
+      _odbcApi(odbcApi ? odbcApi : CreateOdbcApi()),
       _connectionId(connectionId) {
   // Set up environment
   if (environment) {
@@ -43,7 +43,8 @@ OdbcConnection::OdbcConnection(std::shared_ptr<IOdbcEnvironment> environment,
   }
 
   // Create connection handles first
-  _connectionHandles = std::make_shared<ConnectionHandles>(environment_->GetEnvironmentHandle());
+  _connectionHandles =
+      std::make_shared<ConnectionHandles>(environment_->GetEnvironmentHandle(), _odbcApi);
 
   // Create error handler with the connection handles
   _errorHandler = std::make_shared<OdbcErrorHandler>(_connectionHandles, environment_, _odbcApi);

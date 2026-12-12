@@ -4,6 +4,7 @@
 #include <sql.h>
 #include <sqlext.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,9 +28,19 @@ struct DiagnosticInfo {
   std::string message;
 };
 
+// Every ODBC call the driver makes goes through this interface, so a test can substitute a
+// fake driver and a recorder can see every call. Code outside odbc_api.cpp must not call
+// ODBC functions directly. Bulk copy (bcp_*) is the one exception: it goes through
+// plugin_bcp, which loads those functions from the msodbcsql library at run time.
 class IOdbcApi {
  public:
   virtual ~IOdbcApi() = default;
+
+  // Handle lifetime
+  virtual SQLRETURN SQLAllocHandle(SQLSMALLINT HandleType,
+                                   SQLHANDLE InputHandle,
+                                   SQLHANDLE* OutputHandle) = 0;
+  virtual SQLRETURN SQLFreeHandle(SQLSMALLINT HandleType, SQLHANDLE Handle) = 0;
 
   // Environment methods
   virtual SQLRETURN SQLSetEnvAttr(SQLHENV EnvironmentHandle,
@@ -53,6 +64,10 @@ class IOdbcApi {
                                      SQLSMALLINT BufferLength,
                                      SQLSMALLINT* StringLength2Ptr,
                                      SQLUSMALLINT DriverCompletion) = 0;
+
+  virtual SQLRETURN SQLEndTran(SQLSMALLINT HandleType,
+                               SQLHANDLE Handle,
+                               SQLSMALLINT CompletionType) = 0;
 
   virtual SQLRETURN SQLExecDirectW(SQLHSTMT hstmt, SQLWCHAR* szSqlStr, SQLINTEGER TextLength) = 0;
 
@@ -151,6 +166,8 @@ class IOdbcApi {
 
   // Add SQLCancelHandle to the interface
   virtual SQLRETURN SQLCancelHandle(SQLSMALLINT HandleType, SQLHANDLE Handle) = 0;
+  virtual SQLRETURN SQLCancel(SQLHSTMT StatementHandle) = 0;
+  virtual SQLRETURN SQLFreeStmt(SQLHSTMT StatementHandle, SQLUSMALLINT Option) = 0;
 
   // Add SQLGetDiagField to the interface
   virtual SQLRETURN SQLGetDiagField(SQLSMALLINT HandleType,
@@ -185,6 +202,12 @@ class RealOdbcApi : public IOdbcApi {
   RealOdbcApi();
   ~RealOdbcApi() override;
 
+  // Handle lifetime
+  SQLRETURN SQLAllocHandle(SQLSMALLINT HandleType,
+                           SQLHANDLE InputHandle,
+                           SQLHANDLE* OutputHandle) override;
+  SQLRETURN SQLFreeHandle(SQLSMALLINT HandleType, SQLHANDLE Handle) override;
+
   // Environment methods
   SQLRETURN SQLSetEnvAttr(SQLHENV EnvironmentHandle,
                           SQLINTEGER Attribute,
@@ -205,6 +228,9 @@ class RealOdbcApi : public IOdbcApi {
                              SQLSMALLINT BufferLength,
                              SQLSMALLINT* StringLength2Ptr,
                              SQLUSMALLINT DriverCompletion) override;
+  SQLRETURN SQLEndTran(SQLSMALLINT HandleType,
+                       SQLHANDLE Handle,
+                       SQLSMALLINT CompletionType) override;
 
   // Statement methods
   SQLRETURN SQLExecute(SQLHSTMT StatementHandle) override;
@@ -287,6 +313,8 @@ class RealOdbcApi : public IOdbcApi {
                        SQLLEN* StrLen_or_Ind) override;
 
   SQLRETURN SQLCancelHandle(SQLSMALLINT HandleType, SQLHANDLE Handle) override;
+  SQLRETURN SQLCancel(SQLHSTMT StatementHandle) override;
+  SQLRETURN SQLFreeStmt(SQLHSTMT StatementHandle, SQLUSMALLINT Option) override;
 
   SQLRETURN SQLGetDiagField(SQLSMALLINT HandleType,
                             SQLHANDLE Handle,
@@ -322,4 +350,10 @@ class RealOdbcApi : public IOdbcApi {
   // Storage for diagnostic information
   std::vector<DiagnosticInfo> diagInfoList;
 };
+
+// The api every connection uses. Returns a RealOdbcApi unless a factory has been set.
+std::shared_ptr<IOdbcApi> CreateOdbcApi();
+// Replace the api factory (a fake driver in tests, a recorder later). Pass an empty
+// function to restore the default. Set it before any connection is created.
+void SetOdbcApiFactory(std::function<std::shared_ptr<IOdbcApi>()> factory);
 }  // namespace mssql

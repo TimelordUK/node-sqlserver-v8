@@ -4,6 +4,7 @@
 #include <common/string_utils.h>
 #include <cctype>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 
 #include "odbc/iodbc_api.h"
@@ -1259,6 +1260,80 @@ SQLRETURN RealOdbcApi::SQLGetDescField(SQLHDESC DescriptorHandle,
   }
 
   return ret;
+}
+
+// The calls below were made directly before they joined IOdbcApi. Their callers check the
+// result themselves (or deliberately ignore it, as cleanup does), so these only trace:
+// LogOdbcError here would report expected failures, such as closing a cursor that is not open.
+
+SQLRETURN RealOdbcApi::SQLAllocHandle(SQLSMALLINT HandleType,
+                                      SQLHANDLE InputHandle,
+                                      SQLHANDLE* OutputHandle) {
+  SQLRETURN ret = ::SQLAllocHandle(HandleType, InputHandle, OutputHandle);
+  SQL_LOG_TRACE_STREAM("SQLAllocHandle - HandleType: " << HandleType << ", Parent: " << InputHandle
+                       << ", Handle: " << (OutputHandle ? *OutputHandle : nullptr)
+                       << " returned: " << GetSqlReturnCodeString(ret));
+  return ret;
+}
+
+SQLRETURN RealOdbcApi::SQLFreeHandle(SQLSMALLINT HandleType, SQLHANDLE Handle) {
+  SQLRETURN ret = ::SQLFreeHandle(HandleType, Handle);
+  SQL_LOG_TRACE_STREAM("SQLFreeHandle - HandleType: " << HandleType << ", Handle: " << Handle
+                       << " returned: " << GetSqlReturnCodeString(ret));
+  return ret;
+}
+
+SQLRETURN RealOdbcApi::SQLEndTran(SQLSMALLINT HandleType,
+                                  SQLHANDLE Handle,
+                                  SQLSMALLINT CompletionType) {
+  SQLRETURN ret = ::SQLEndTran(HandleType, Handle, CompletionType);
+  SQL_LOG_TRACE_STREAM("SQLEndTran - Handle: " << Handle << ", CompletionType: " << CompletionType
+                       << " returned: " << GetSqlReturnCodeString(ret));
+  return ret;
+}
+
+SQLRETURN RealOdbcApi::SQLCancel(SQLHSTMT StatementHandle) {
+  SQLRETURN ret = ::SQLCancel(StatementHandle);
+  SQL_LOG_TRACE_STREAM("SQLCancel - Handle: " << StatementHandle
+                       << " returned: " << GetSqlReturnCodeString(ret));
+  return ret;
+}
+
+SQLRETURN RealOdbcApi::SQLFreeStmt(SQLHSTMT StatementHandle, SQLUSMALLINT Option) {
+  SQLRETURN ret = ::SQLFreeStmt(StatementHandle, Option);
+  SQL_LOG_TRACE_STREAM("SQLFreeStmt - Handle: " << StatementHandle << ", Option: " << Option
+                       << " returned: " << GetSqlReturnCodeString(ret));
+  return ret;
+}
+
+namespace {
+std::mutex& api_factory_mutex() {
+  static std::mutex m;
+  return m;
+}
+std::function<std::shared_ptr<IOdbcApi>()>& api_factory() {
+  static std::function<std::shared_ptr<IOdbcApi>()> f;
+  return f;
+}
+}  // namespace
+
+std::shared_ptr<IOdbcApi> CreateOdbcApi() {
+  std::function<std::shared_ptr<IOdbcApi>()> factory;
+  {
+    std::lock_guard<std::mutex> lock(api_factory_mutex());
+    factory = api_factory();
+  }
+  if (factory) {
+    if (auto api = factory()) {
+      return api;
+    }
+  }
+  return std::make_shared<RealOdbcApi>();
+}
+
+void SetOdbcApiFactory(std::function<std::shared_ptr<IOdbcApi>()> factory) {
+  std::lock_guard<std::mutex> lock(api_factory_mutex());
+  api_factory() = std::move(factory);
 }
 
 }  // namespace mssql

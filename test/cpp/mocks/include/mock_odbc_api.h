@@ -8,6 +8,17 @@ namespace mssql
   {
   public:
     // Connection methods
+    // Handle lifetime and calls that joined IOdbcApi from direct use
+    MOCK_METHOD(SQLRETURN, SQLAllocHandle,
+                (SQLSMALLINT HandleType, SQLHANDLE InputHandle, SQLHANDLE *OutputHandle),
+                (override));
+    MOCK_METHOD(SQLRETURN, SQLFreeHandle, (SQLSMALLINT HandleType, SQLHANDLE Handle), (override));
+    MOCK_METHOD(SQLRETURN, SQLEndTran,
+                (SQLSMALLINT HandleType, SQLHANDLE Handle, SQLSMALLINT CompletionType),
+                (override));
+    MOCK_METHOD(SQLRETURN, SQLCancel, (SQLHSTMT StatementHandle), (override));
+    MOCK_METHOD(SQLRETURN, SQLFreeStmt, (SQLHSTMT StatementHandle, SQLUSMALLINT Option), (override));
+
     MOCK_METHOD(SQLRETURN, SQLDisconnect, (SQLHDBC ConnectionHandle), (override));
     MOCK_METHOD(SQLRETURN, SQLSetConnectAttr,
                 (SQLHDBC ConnectionHandle,
