@@ -4,6 +4,11 @@ name: NPM Promote Dist-Tag
 # version. Useful after publishing under `next` for soak testing, and as the
 # rollback lever if a release turns out bad -- unpublish is only possible for
 # 72 hours, but re-pointing `latest` at the previous version works forever.
+#
+# Authenticates by npm Trusted Publishing (OIDC), not a token. The package has a
+# trusted publisher entry on npmjs.com for this file (promote-tag.yml) with only
+# "Allow npm dist-tag" ticked; renaming the file breaks it until that is updated.
+# Locally the same thing is: npm dist-tag add msnodesqlv8@<version> <tag>
 
 on:
   workflow_dispatch:
@@ -21,6 +26,8 @@ on:
 jobs:
   promote:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
 
     steps:
     # No checkout needed -- dist-tag only talks to the registry.
@@ -44,15 +51,16 @@ jobs:
         echo "🏷️  Before:"
         npm dist-tag ls msnodesqlv8
 
-    - name: Promote dist-tag
-      env:
-        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    # dist-tag over OIDC needs a recent npm (11.21.0 or later), newer than Node 24 bundles.
+    - name: Upgrade npm for Trusted Publishing
       run: |
-        if [ -z "$NODE_AUTH_TOKEN" ]; then
-          echo "❌ NPM_TOKEN secret is not set. Add it under Settings > Secrets and variables > Actions."
-          exit 1
-        fi
+        npm install -g npm@11
+        echo "npm $(npm --version)"
 
+    # If this fails with ENEEDAUTH or E403, check the promote-tag.yml trusted
+    # publisher on npmjs.com exists and has "Allow npm dist-tag" ticked.
+    - name: Promote dist-tag
+      run: |
         echo "🚀 Pointing '${{ inputs.tag }}' at msnodesqlv8@${{ inputs.version }}"
         npm dist-tag add "msnodesqlv8@${{ inputs.version }}" "${{ inputs.tag }}"
 
