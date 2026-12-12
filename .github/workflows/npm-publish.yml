@@ -39,6 +39,13 @@ jobs:
     name: Validate and publish
     needs: build
     runs-on: ubuntu-latest
+    # id-token: npm Trusted Publishing. npm exchanges this job's GitHub OIDC token
+    # for a short-lived publish credential, so no NPM_TOKEN secret is involved. The
+    # package's trusted publisher on npmjs.com names this repo and this file
+    # (npm-publish.yml); renaming the file breaks publishing until it is updated there.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
     - name: Checkout repository
@@ -153,18 +160,20 @@ jobs:
           cat release-notes.md
         } >> $GITHUB_STEP_SUMMARY
 
+    # Trusted Publishing needs npm 11.5.1 or later; the npm bundled with Node 24
+    # may be older. Runs on dry runs too, so a dry run proves the upgrade works.
+    - name: Upgrade npm for Trusted Publishing
+      run: |
+        npm install -g npm@11
+        echo "npm $(npm --version)"
+
+    # Authenticates by OIDC (see the job's permissions), not a token. npm also
+    # attaches a provenance statement automatically when publishing this way.
+    # If this fails with ENEEDAUTH or a 404, check the trusted publisher settings
+    # on npmjs.com (package > Settings > Trusted Publisher) match this repo and file.
     - name: Publish to NPM (if not dry run)
       if: ${{ github.event.inputs.dry_run == 'false' }}
-      env:
-        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       run: |
-        if [ -z "$NODE_AUTH_TOKEN" ]; then
-          echo "::error::NPM_TOKEN secret is not set."
-          echo "   Settings > Secrets and variables > Actions, add a secret named 'NPM_TOKEN'."
-          echo "   Create the token at npmjs.com > Access Tokens, with Publish permission."
-          exit 1
-        fi
-
         # Publish the built artifact, not a fresh pack of the checkout.
         echo "Publishing ${{ needs.build.outputs.tarball }} with tag ${{ github.event.inputs.tag }}"
         npm publish "${{ needs.build.outputs.tarball }}" --tag "${{ github.event.inputs.tag }}"

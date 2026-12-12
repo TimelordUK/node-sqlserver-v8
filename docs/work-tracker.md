@@ -73,11 +73,17 @@ Salvage the basic ideas only; most of `test/cpp` no longer matches the code. The
 Planned for the same session as Trusted Publishing.
 
 ### npm Trusted Publishing
-Publishing uses the `NPM_TOKEN` secret, a granular token that npm revokes in January 2027
-because it publishes without 2FA, whatever its expiry. Move `npm-publish.yml` to Trusted
-Publishing: on npmjs.com add this repo and `npm-publish.yml` as the package's trusted
-publisher; in the workflow add `permissions: id-token: write`, run npm 11.5.1 or later for
-the publish step, and drop `NODE_AUTH_TOKEN`. `promote-tag.yml` also uses the token.
+Publishing used the `NPM_TOKEN` secret, a granular token that npm revokes in January 2027
+because it publishes without 2FA, whatever its expiry. `npm-publish.yml` now publishes by
+OIDC (`id-token: write`, npm 11.x, no token). Remaining:
+`promote-tag.yml` also uses OIDC: dist-tag over Trusted Publishing is an opt-in
+permission (npm 11.21.0 or later). Remaining:
+- On npmjs.com (package Settings > Trusted Publisher > GitHub Actions, owner `TimelordUK`,
+  repository `node-sqlserver-v8`), two entries: `npm-publish.yml` with only "Allow npm
+  publish" ticked, and `promote-tag.yml` with only "Allow npm dist-tag" ticked.
+- The next release is the first real test (a dry run does not authenticate). Once it
+  publishes, delete the `NPM_TOKEN` secret and set the package's publishing access to
+  "Require two-factor authentication and disallow tokens".
 
 ### Prepared statement re-execute growth - unresolved
 Re-executing one prepared statement reads 18-75 B per execute from run to run, with or
