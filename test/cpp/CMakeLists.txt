@@ -38,6 +38,7 @@ set(CPP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp")
 file(GLOB CPP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/*.cpp")
 set(CPP_TEST_PRODUCTION_SOURCES
   "${CPP_ROOT}/src/utils/Logger.cpp"
+  "${CPP_ROOT}/src/odbc/recording_odbc_api.cpp"
 )
 
 add_executable(cpp_tests ${CPP_TEST_SOURCES} ${CPP_TEST_PRODUCTION_SOURCES})

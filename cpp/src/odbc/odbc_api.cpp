@@ -3,11 +3,13 @@
 #include <common/odbc_common.h>
 #include <common/string_utils.h>
 #include <cctype>
+#include <cstdlib>
 #include <iomanip>
 #include <mutex>
 #include <sstream>
 
 #include "odbc/iodbc_api.h"
+#include "odbc/recording_odbc_api.h"
 
 namespace mssql {
 // Helper function implementations
@@ -1317,6 +1319,29 @@ std::function<std::shared_ptr<IOdbcApi>()>& api_factory() {
 }
 }  // namespace
 
+// MSNODESQLV8_ODBC_TRACE=<directory> records every ODBC call of each new api to its own
+// file there (see RecordingOdbcApi, docs/odbc-trace.md). Read when each api is created, so
+// with it unset the recorder is not installed and costs nothing per call.
+static std::shared_ptr<IOdbcApi> with_trace(std::shared_ptr<IOdbcApi> api) {
+  const char* dir = std::getenv("MSNODESQLV8_ODBC_TRACE");
+  if (!dir || !*dir) {
+    return api;
+  }
+  size_t max_bytes = 256;
+  if (const char* b = std::getenv("MSNODESQLV8_ODBC_TRACE_BYTES")) {
+    const long long v = std::atoll(b);
+    if (v > 0) {
+      max_bytes = static_cast<size_t>(v);
+    }
+  }
+  auto recorder = RecordingOdbcApi::Create(api, dir, max_bytes);
+  if (!recorder) {
+    SQL_LOG_ERROR_STREAM("MSNODESQLV8_ODBC_TRACE: cannot write a trace file in " << dir);
+    return api;
+  }
+  return recorder;
+}
+
 std::shared_ptr<IOdbcApi> CreateOdbcApi() {
   std::function<std::shared_ptr<IOdbcApi>()> factory;
   {
@@ -1328,7 +1353,7 @@ std::shared_ptr<IOdbcApi> CreateOdbcApi() {
       return api;
     }
   }
-  return std::make_shared<RealOdbcApi>();
+  return with_trace(std::make_shared<RealOdbcApi>());
 }
 
 void SetOdbcApiFactory(std::function<std::shared_ptr<IOdbcApi>()> factory) {
