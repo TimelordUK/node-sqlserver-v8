@@ -56,13 +56,15 @@ encapsulated: it is spread through `bound_datum.cpp`, `bound_datum_set.cpp`,
 ### C++ tests - start again
 `test/cpp` does not compile. It was dropped because keeping it working during the N-API port
 took too long, but it holds reasonable ideas. Start again rather than repair, in three PRs:
-1. **Seams (this PR).** Every ODBC call goes through `IOdbcApi`, handle allocation
+1. **Seams - done in #544.** Every ODBC call goes through `IOdbcApi`, handle allocation
    included, and `CreateOdbcApi` / `SetOdbcApiFactory` choose the api. See
    [odbc-api-audit.md](odbc-api-audit.md).
-2. **Recorder.** A `RecordingOdbcApi` around `RealOdbcApi`, switched on by an environment
+2. **Recorder - this PR** ([odbc-trace.md](odbc-trace.md)). A `RecordingOdbcApi` around `RealOdbcApi`, switched on by an environment
    variable, writes every call with its arguments and results. Run the JS suite with it to
    get the real call audit and a corpus of traces to diff between releases and to replay.
-   Decide whether it ships in release builds, so a user can send a trace with a bug report.
+   It ships in release builds, so a user can send a trace with a bug report. First findings:
+   every `SQLCloseCursor` fails (no cursor open; harmless, but logged as an error), and the
+   polling re-execute passes a non-terminated query with `SQL_NTS` (own PR).
 3. **Fake driver and first tests.** A fresh, minimal `test/cpp` with a stateful
    `FakeOdbcApi`: it hands out handles, plays scripted result sets, diagnostics and
    `SQLGetData` chunking (including `SQL_NO_TOTAL`, which would have caught #525), and can
