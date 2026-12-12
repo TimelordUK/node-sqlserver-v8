@@ -16,8 +16,9 @@
 #include <utils/Logger.h>
 
 namespace mssql {
-ConnectionHandles::ConnectionHandles(std::shared_ptr<IOdbcEnvironmentHandle> env)
-    : rawEnvHandle_(env), connectionHandle_(nullptr) {
+ConnectionHandles::ConnectionHandles(std::shared_ptr<IOdbcEnvironmentHandle> env,
+                                     std::shared_ptr<IOdbcApi> odbcApi)
+    : rawEnvHandle_(env), connectionHandle_(nullptr), odbcApi_(std::move(odbcApi)) {
   if (!env) {
     SQL_LOG_ERROR("ConnectionHandles constructor received null environment handle");
     return;
@@ -28,7 +29,7 @@ ConnectionHandles::ConnectionHandles(std::shared_ptr<IOdbcEnvironmentHandle> env
   // when this ConnectionHandles instance is destroyed
 
   // Create and allocate the connection handle
-  auto connHandle = create_connection_handle();
+  auto connHandle = create_connection_handle(odbcApi_);
   connectionHandle_ = std::make_shared<SafeHandle<IOdbcConnectionHandle>>("Connection", connHandle);
 
   if (!connectionHandle_->alloc(env->get_handle())) {
@@ -62,12 +63,12 @@ void ConnectionHandles::clear() {
         SQL_LOG_DEBUG_STREAM("ConnectionHandles::clear - cancelling statement " << id);
 
         // First try SQLCancel for older ODBC compatibility
-        auto cancelResult = SQLCancel(handle->get_handle());
+        auto cancelResult = odbcApi_->SQLCancel(handle->get_handle());
         SQL_LOG_DEBUG_STREAM("ConnectionHandles::clear - SQLCancel result for statement "
                              << id << ": " << cancelResult);
 
         // Also try SQLCancelHandle which is more robust for newer drivers
-        cancelResult = SQLCancelHandle(SQL_HANDLE_STMT, handle->get_handle());
+        cancelResult = odbcApi_->SQLCancelHandle(SQL_HANDLE_STMT, handle->get_handle());
         SQL_LOG_DEBUG_STREAM("ConnectionHandles::clear - SQLCancelHandle result for statement "
                              << id << ": " << cancelResult);
 
@@ -75,8 +76,8 @@ void ConnectionHandles::clear() {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
         // Also try to explicitly close the cursor/statement
-        SQLCloseCursor(handle->get_handle());
-        SQLFreeStmt(handle->get_handle(), SQL_CLOSE);
+        odbcApi_->SQLCloseCursor(handle->get_handle());
+        odbcApi_->SQLFreeStmt(handle->get_handle(), SQL_CLOSE);
       } else {
         SQL_LOG_WARNING_STREAM("ConnectionHandles::clear - statement " << id
                                << " handle already invalid/freed");
@@ -165,7 +166,7 @@ shared_ptr<IOdbcStatementHandle> ConnectionHandles::checkout(long statement_id) 
   }
 
   // Create new statement handle
-  auto handle = create_statement_handle();
+  auto handle = create_statement_handle(odbcApi_);
   auto safeHandle = std::make_shared<SafeHandle<IOdbcStatementHandle>>(
       "Statement_" + std::to_string(statement_id), handle);
 

@@ -26,7 +26,7 @@ namespace mssql {
  */
 class ConnectionHandles {
  public:
-  ConnectionHandles(std::shared_ptr<IOdbcEnvironmentHandle> env);
+  ConnectionHandles(std::shared_ptr<IOdbcEnvironmentHandle> env, std::shared_ptr<IOdbcApi> odbcApi);
   ~ConnectionHandles();
   void clear();
   /**
@@ -65,6 +65,8 @@ class ConnectionHandles {
   std::map<long, std::shared_ptr<SafeHandle<IOdbcStatementHandle>>> _statementHandles;
   std::shared_ptr<IOdbcEnvironmentHandle> rawEnvHandle_;  // Raw handle - not wrapped in SafeHandle
   std::shared_ptr<SafeHandle<IOdbcConnectionHandle>> connectionHandle_;
+  // every handle is allocated, cancelled and freed through this
+  std::shared_ptr<IOdbcApi> odbcApi_;
 
   // Mutex for thread-safe access to statement handles
   // This prevents race conditions between checkin() and clear()

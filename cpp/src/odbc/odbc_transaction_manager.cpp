@@ -42,7 +42,7 @@ bool OdbcTransactionManager::try_end_tran(const SQLSMALLINT completion_type) {
   }
 
   // End the transaction
-  auto ret = SQLEndTran(SQL_HANDLE_DBC, connection->get_handle(), completion_type);
+  auto ret = _odbcApi->SQLEndTran(SQL_HANDLE_DBC, connection->get_handle(), completion_type);
   if (!CheckOdbcError(ret)) {
     SQL_LOG_ERROR("SQLEndTran failed");
     return false;

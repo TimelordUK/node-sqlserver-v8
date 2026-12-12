@@ -2,7 +2,6 @@
 
 #include "js/workers/odbc_async_worker.h"
 #include "odbc/odbc_connection.h"
-#include "core/result_buffer.h"
 
 namespace mssql {
 

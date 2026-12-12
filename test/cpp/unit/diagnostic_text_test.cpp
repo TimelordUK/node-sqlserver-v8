@@ -222,7 +222,7 @@ TEST(ReadErrorsTest, ShortMessageIsReadWhole) {
   EXPECT_CALL(*api, SQLGetDiagRecW(_, _, 2, _, _, _, _, _)).WillOnce(Return(SQL_NO_DATA));
   EXPECT_CALL(*api, SQLGetDiagField(_, _, _, _, _, _, _)).WillRepeatedly(Return(SQL_SUCCESS));
 
-  OdbcStatementHandleImpl handle;
+  OdbcStatementHandleImpl handle(api);
   auto errors = std::make_shared<std::vector<std::shared_ptr<OdbcError>>>();
   handle.read_errors(api, errors);
 
@@ -252,7 +252,7 @@ TEST(ReadErrorsTest, MessageLongerThanTheBufferIsNotTruncated) {
   EXPECT_CALL(*api, SQLGetDiagRecW(_, _, 2, _, _, _, _, _)).WillOnce(Return(SQL_NO_DATA));
   EXPECT_CALL(*api, SQLGetDiagField(_, _, _, _, _, _, _)).WillRepeatedly(Return(SQL_SUCCESS));
 
-  OdbcStatementHandleImpl handle;
+  OdbcStatementHandleImpl handle(api);
   auto errors = std::make_shared<std::vector<std::shared_ptr<OdbcError>>>();
   handle.read_errors(api, errors);
 

@@ -4,8 +4,8 @@
 
 namespace mssql {
 
-OdbcEnvironment::OdbcEnvironment() : environment_(create_environment_handle()) {
-  // Environment handle is created but not allocated yet
+OdbcEnvironment::OdbcEnvironment() {
+  // the environment handle is created in Initialize, which is given the api to allocate it with
 }
 
 OdbcEnvironment::~OdbcEnvironment() {
@@ -39,6 +39,7 @@ bool OdbcEnvironment::Initialize(std::shared_ptr<IOdbcApi> odbcApiPtr) {
   }
 
   // Allocate environment handle
+  environment_ = create_environment_handle(odbcApiPtr);
   if (!environment_->alloc()) {
     SQL_LOG_ERROR("Failed to allocate environment handle");
     return false;

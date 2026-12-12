@@ -11,11 +11,6 @@
 namespace mssql {
 class IOdbcStatementHandle;
 
-class OdbcStatementHandleFactory {
- public:
-  static std::shared_ptr<IOdbcStatementHandle> createStatement();
-};
-
 /**
  * @brief Factory for creating statements
  */

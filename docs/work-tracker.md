@@ -55,35 +55,25 @@ encapsulated: it is spread through `bound_datum.cpp`, `bound_datum_set.cpp`,
 
 ### C++ tests - start again
 `test/cpp` does not compile. It was dropped because keeping it working during the N-API port
-took too long, but it holds reasonable ideas. Start again rather than repair:
-1. Build a usable mock of the ODBC API (`IOdbcApi`) that scripts what each call returns.
-2. Get a few simple tests working against it.
-3. Test the main transformation points directly in C++: chunked `SQLGetData` reads
-   (including `SQL_NO_TOTAL`), parameter binding type and size choices, and column
-   conversion. #525 is the example: it needed an encrypted SQL Server to reproduce, but a
-   mocked `SQLGetData` returning -4 would have caught it.
-4. Aim to drive the real `OdbcStatementLegacy` and connection against the mock, so a test
-   covers the whole bridge, JS to C++ to ODBC and back, and all the type mapping. The binding
-   bugs of November 2026 (#528, #531 to #534: wrong `SQLBindParameter` type or size, a null
-   data pointer, a missing `SQL_CA_SS_SERVER_TYPE`) would show up as wrong recorded
-   arguments, without a live server.
+took too long, but it holds reasonable ideas. Start again rather than repair, in three PRs:
+1. **Seams (this PR).** Every ODBC call goes through `IOdbcApi`, handle allocation
+   included, and `CreateOdbcApi` / `SetOdbcApiFactory` choose the api. See
+   [odbc-api-audit.md](odbc-api-audit.md).
+2. **Recorder.** A `RecordingOdbcApi` around `RealOdbcApi`, switched on by an environment
+   variable, writes every call with its arguments and results. Run the JS suite with it to
+   get the real call audit and a corpus of traces to diff between releases and to replay.
+   Decide whether it ships in release builds, so a user can send a trace with a bug report.
+3. **Fake driver and first tests.** A fresh, minimal `test/cpp` with a stateful
+   `FakeOdbcApi`: it hands out handles, plays scripted result sets, diagnostics and
+   `SQLGetData` chunking (including `SQL_NO_TOTAL`, which would have caught #525), and can
+   hold `SQLExecDirect` open. It drives the real `OdbcConnection` and `OdbcStatementLegacy`.
+   First tests: #534 (assert the recorded `SQLBindParameter` type and size), then the fix
+   with #530, then #543 (a cancel lost just before `SQLExecDirect` starts).
 
-Salvage the basic ideas only; most of `test/cpp` no longer matches the code. The
-`diagnostics_tests` target (Logger plus `mock_odbc_api.h`) is the shape to start from.
-Planned for the same session as Trusted Publishing.
-
-### npm Trusted Publishing
-Publishing used the `NPM_TOKEN` secret, a granular token that npm revokes in January 2027
-because it publishes without 2FA, whatever its expiry. `npm-publish.yml` now publishes by
-OIDC (`id-token: write`, npm 11.x, no token). Remaining:
-`promote-tag.yml` also uses OIDC: dist-tag over Trusted Publishing is an opt-in
-permission (npm 11.21.0 or later). Remaining:
-- On npmjs.com (package Settings > Trusted Publisher > GitHub Actions, owner `TimelordUK`,
-  repository `node-sqlserver-v8`), two entries: `npm-publish.yml` with only "Allow npm
-  publish" ticked, and `promote-tag.yml` with only "Allow npm dist-tag" ticked.
-- The next release is the first real test (a dry run does not authenticate). Once it
-  publishes, delete the `NPM_TOKEN` secret and set the package's publishing access to
-  "Require two-factor authentication and disallow tokens".
+The old suite is gone (it had not built since the N-API port); `test/cpp` now holds only the
+#446 diagnostics tests and the gmock `MockOdbcApi`, built as one `cpp_tests` executable by
+`npm run test:cpp`. The removed files are in git history before #544 if an idea is worth
+recovering (`datum_storage_test.cpp` and `time_util_tests.cpp` had the most).
 
 ### Prepared statement re-execute growth - unresolved
 Re-executing one prepared statement reads 18-75 B per execute from run to run, with or
@@ -128,4 +118,6 @@ in `test/common/fake-native.js`).
 
 ## Done
 
-Nothing since 6.3.0. Earlier work is listed in the GitHub release notes.
+- **npm Trusted Publishing** - #542, released as 6.3.1. `npm-publish.yml` and
+  `promote-tag.yml` authenticate by OIDC, and 6.3.1 carries a provenance attestation. Left
+  for the owner: delete the `NPM_TOKEN` secret and set package access to "disallow tokens".
